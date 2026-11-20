@@ -1,0 +1,125 @@
+{
+  "date": "2026-11-20",
+  "baseWebsite": "1.12.6",
+  "guideSourceCommit": "721f446821375a3c10571c6f87bb12403aa8912d",
+  "guideUnitTests": 7,
+  "typescriptPassed": true,
+  "productionBuildPassed": true,
+  "formalGuide": {
+    "base": "https://zqzhg.com",
+    "layouts": [
+      {
+        "width": 1440,
+        "chapters": 13,
+        "questions": 15,
+        "noOverflow": true,
+        "anchors": true
+      },
+      {
+        "width": 768,
+        "chapters": 13,
+        "questions": 15,
+        "noOverflow": true,
+        "anchors": true
+      },
+      {
+        "width": 390,
+        "chapters": 13,
+        "questions": 15,
+        "noOverflow": true,
+        "anchors": true
+      },
+      {
+        "width": 360,
+        "chapters": 13,
+        "questions": 15,
+        "noOverflow": true,
+        "anchors": true
+      }
+    ],
+    "errors": [],
+    "passed": true
+  },
+  "formalMap": {
+    "passed": true,
+    "levels": 4,
+    "layouts": [
+      {
+        "width": 1440,
+        "outline": true,
+        "overflow": false
+      },
+      {
+        "width": 1024,
+        "outline": true,
+        "overflow": false
+      },
+      {
+        "width": 768,
+        "outline": true,
+        "overflow": false
+      },
+      {
+        "width": 390,
+        "outline": true,
+        "overflow": false
+      },
+      {
+        "width": 360,
+        "outline": true,
+        "overflow": false
+      }
+    ],
+    "mobileRetry": true,
+    "pageErrors": []
+  },
+  "staticOnly": true,
+  "databaseWrites": false,
+  "serviceRestart": false,
+  "apkChanged": false,
+  "mapSnapshotsUnchanged": 77,
+  "docxStructureValidated": 3,
+  "pdfDocuments": [
+    {
+      "file": "中企展馆宣传彩页.pdf",
+      "pages": 1,
+      "nativeLinks": 1,
+      "textBoundsPassed": true
+    },
+    {
+      "file": "厂商入驻使用指南.pdf",
+      "pages": 8,
+      "nativeLinks": 8,
+      "textBoundsPassed": true
+    },
+    {
+      "file": "售前推广说明.pdf",
+      "pages": 4,
+      "nativeLinks": 9,
+      "textBoundsPassed": true
+    },
+    {
+      "file": "宣传动画脚本.pdf",
+      "pages": 6,
+      "nativeLinks": 3,
+      "textBoundsPassed": true
+    }
+  ],
+  "brochurePNG": {
+    "width": 2481,
+    "height": 3508,
+    "dpi": 300,
+    "decodedQR": "https://zqzhg.com/join"
+  },
+  "animation": {
+    "shots": 9,
+    "seconds": 90,
+    "subtitleEvents": 21,
+    "scriptOnly": true
+  },
+  "archive": {
+    "bytes": 1714007,
+    "sha256": "b901a9427540b81f54e53654a1fca403bc740b5d6ab556acbbf52edb93708925",
+    "publicWebsiteHosting": false
+  }
+}

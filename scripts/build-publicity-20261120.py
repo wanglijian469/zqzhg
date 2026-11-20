@@ -4,7 +4,8 @@ Run with the bundled workspace Python. Word sources are in docs/publicity/202611
 The brochure contains a labelled interface illustration, not customer data.
 """
 from pathlib import Path
-import math, shutil, json
+import math, shutil, json, re, sys
+from copy import deepcopy
 from docx import Document
 from docx.shared import Inches, Pt, RGBColor
 from docx.oxml import OxmlElement
@@ -22,7 +23,8 @@ WORK=ROOT/'.local/guide-20261120'
 FONT=Path('C:/Windows/Fonts')
 
 def typography():
-    for p in DEST.glob('*.docx'):
+    files=[DEST/(n+'.docx') for n in sys.argv[1:]] if len(sys.argv)>1 else list(DEST.glob('*.docx'))
+    for p in files:
         doc=Document(p)
         for sec in doc.sections:
             sec.page_width=Inches(8.5);sec.page_height=Inches(11)
@@ -40,6 +42,26 @@ def typography():
             elif name=='Heading 3':s.font.size=Pt(11.5)
         for para in doc.paragraphs:
             if para.style.name=='Normal':para.paragraph_format.first_line_indent=Pt(0)
+        if p.stem=='售前推广说明':
+            doc.styles['Normal'].paragraph_format.line_spacing=1.25
+            doc.styles['Normal'].paragraph_format.space_after=Pt(5)
+            doc.styles['Heading 1'].paragraph_format.space_before=Pt(12)
+            doc.styles['Heading 1'].paragraph_format.space_after=Pt(6)
+            doc.styles['Heading 2'].paragraph_format.space_before=Pt(8)
+            doc.styles['Heading 2'].paragraph_format.space_after=Pt(5)
+            for para in doc.paragraphs:
+                if para.text=='三 功能与实际使用价值':para.paragraph_format.page_break_before=True
+        if p.stem=='宣传动画脚本':
+            # Each numbered shot is a single production instruction; do not
+            # strand its prompt on a different page from its time and voiceover.
+            active=[]
+            for para in doc.paragraphs:
+                if para.style.name.startswith('Heading'):
+                    if active:
+                        for item in active[:-1]:item.paragraph_format.keep_with_next=True
+                        active=[]
+                    if para.text.startswith('镜头'):active=[para]
+                elif active:active.append(para)
         for section in doc.sections:
             for para in section.header.paragraphs:
                 pr=para._p.get_or_add_pPr()
@@ -58,6 +80,29 @@ def typography():
                     for side in ['top','left','bottom','right']:
                         e=OxmlElement('w:'+side);e.set(qn('w:val'),'single');e.set(qn('w:sz'),'4');e.set(qn('w:color'),'D9D9D9');borders.append(e)
                     tcpr.append(borders)
+                    if i<2:
+                        for para in cell.paragraphs:para.paragraph_format.keep_with_next=True
+        # Keep native clickable source URLs in both Word and its PDF export.
+        paragraphs=list(doc.paragraphs)+[p for t in doc.tables for row in t.rows for cell in row.cells for p in cell.paragraphs]
+        for para in paragraphs:
+            for run in list(para.runs):
+                value=run.text;matches=list(re.finditer(r'https?://[A-Za-z0-9_./?=#%&+~-]+',value))
+                if not matches:continue
+                parent=run._r.getparent();pos=parent.index(run._r);cursor=0
+                for match in matches:
+                    if match.start()>cursor:
+                        piece=deepcopy(run._r)
+                        for node in list(piece):
+                            if node.tag!=qn('w:rPr'):piece.remove(node)
+                        txt=OxmlElement('w:t');txt.text=value[cursor:match.start()];txt.set(qn('xml:space'),'preserve');piece.append(txt);parent.insert(pos,piece);pos+=1
+                    link=OxmlElement('w:hyperlink');rid=para.part.relate_to(match.group(), 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink',is_external=True);link.set(qn('r:id'),rid)
+                    r=OxmlElement('w:r');pr=OxmlElement('w:rPr');color=OxmlElement('w:color');color.set(qn('w:val'),'164E91');pr.append(color);r.append(pr);txt=OxmlElement('w:t');txt.text=match.group();r.append(txt);link.append(r);parent.insert(pos,link);pos+=1;cursor=match.end()
+                if cursor<len(value):
+                    piece=deepcopy(run._r)
+                    for node in list(piece):
+                        if node.tag!=qn('w:rPr'):piece.remove(node)
+                    txt=OxmlElement('w:t');txt.text=value[cursor:];txt.set(qn('xml:space'),'preserve');piece.append(txt);parent.insert(pos,piece)
+                parent.remove(run._r)
         doc.core_properties.author='河北企元数智科技有限公司'
         doc.core_properties.subject='中企展馆 2026年11月20日最新功能'
         doc.save(p)
@@ -121,8 +166,8 @@ def brochure():
     c.linkURL('https://zqzhg.com/join',(34,78,561,186),relative=0)
     lines(34,59,['AI辅助整理须人工核对，公开展示须平台审核。默认存储300 MiB，视频最长5分钟；',
         '实际额度和文件限制以后台为准。当前AI功能未新增收费或自动扣费，服务以官网现行说明为准。'],7.4,muted,12)
-    text(34,20,'河北企元数智科技有限公司',7.7,muted)
-    text(420,20,'2026年11月 · zqzhg.com',7.7,muted)
+    text(34,24,'河北企元数智科技有限公司',7.7,muted)
+    text(420,24,'2026年11月 · zqzhg.com',7.7,muted)
     c.save();shutil.copy2(p,DEST/p.name)
     print(json.dumps({'brochure':str(p),'bytes':p.stat().st_size},ensure_ascii=False))
 

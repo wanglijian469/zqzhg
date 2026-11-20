@@ -48,6 +48,8 @@ node_modules/
 # Python compilation caches are local build output.
 __pycache__/
 *.pyc
+# Rendered delivery PDFs have editable sources under docs/publicity.
+/output/pdf/
 # Raw vendor intake/contact/authorization material is business data, not source.
 /厂商信息/
 # Generated local download metadata and learning-only geographic screenshots.
