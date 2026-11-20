@@ -12,9 +12,9 @@ import {indexablePublicPath,publicPageSEO} from './seo';
 beforeEach(()=>{history.replaceState(null,'','/guide');configureRuntime({...runtimeConfig(),version:1,capabilities:{phone_sms_register:false,procurement:false},site:{...runtimeConfig().site,icp_number:'冀ICP备2026047360号-2'}});vi.stubGlobal('requestAnimationFrame',(f:FrameRequestCallback)=>{f(0);return 1});vi.stubGlobal('cancelAnimationFrame',vi.fn());Element.prototype.scrollIntoView=vi.fn()});
 afterEach(()=>{cleanup();vi.unstubAllGlobals()});
 function mount(footer=false){return render(<Language.Provider value={{lang:'zh',t:k=>k==='close'?'关闭':k,toggle:()=>{}}}><BrowserRouter><AdmissionGuide/>{footer&&<footer><ICPRegistration/></footer>}</BrowserRouter></Language.Provider>)}
-it('has ten chapters, working directory targets and real entry links without purchase links',()=>{
+it('has thirteen chapters, working directory targets and real entry links without purchase links',()=>{
  mount(true);expect(screen.getByRole('heading',{name:'厂商入驻与使用指南'})).toBeTruthy();
- const directory=screen.getByRole('navigation',{name:'指南目录'});expect(within(directory).getAllByRole('link').filter(a=>a.getAttribute('href')?.startsWith('#'))).toHaveLength(10);
+ const directory=screen.getByRole('navigation',{name:'指南目录'});expect(within(directory).getAllByRole('link').filter(a=>a.getAttribute('href')?.startsWith('#'))).toHaveLength(13);
  for(const link of within(directory).getAllByRole('link')){const href=link.getAttribute('href')!;if(href.startsWith('#'))expect(document.getElementById(href.slice(1))).toBeTruthy()}
  for(const link of screen.getAllByRole('link',{name:'立即免费入驻'}))expect(link.getAttribute('href')).toBe('/join');
  for(const link of screen.getAllByRole('link',{name:'登录'}))expect(link.getAttribute('href')).toBe('/merchant/login');
@@ -27,8 +27,14 @@ it('shows the mobile tutorial only when SMS registration is actually available',
  expect(screen.getByRole('heading',{name:'也可以用手机验证码注册'})).toBeTruthy();
 });
 it('keeps all FAQ answers collapsed until the reader chooses a question',async()=>{
- mount();const section=document.getElementById('faq')!;const details=Array.from(section.querySelectorAll('details'));expect(details).toHaveLength(10);expect(details.every(d=>!d.open)).toBe(true);
+ mount();const section=document.getElementById('faq')!;const details=Array.from(section.querySelectorAll('details'));expect(details).toHaveLength(15);expect(details.every(d=>!d.open)).toBe(true);
  await userEvent.click(within(section).getByText('已有账号，还要重新注册吗？'));expect(details[0].open).toBe(true);expect(details.slice(1).every(d=>!d.open)).toBe(true);
+});
+it('documents separate AI batch submission, recovery and current agreements without obsolete consent steps',()=>{
+ mount();const ai=within(document.getElementById('ai-import')!);expect(ai.getByRole('link',{name:'打开AI智能建馆'}).getAttribute('href')).toBe('/merchant/ai-import');
+ expect(ai.getByText(/从已完成阶段重试/)).toBeTruthy();expect(ai.getByText(/确认并提交所选产品/)).toBeTruthy();
+ expect(within(document.getElementById('review')!).getByText(/不再单独勾选/)).toBeTruthy();expect(screen.queryByRole('button',{name:'确认协议'})).toBeNull();
+ expect(within(document.getElementById('media')!).getByText(/当前时长上限5分钟/)).toBeTruthy();expect(within(document.getElementById('mobile')!).getByRole('link',{name:'隐私政策与隐私设置'}).getAttribute('href')).toBe('/services/privacy');
 });
 it('opens an actual screenshot in a labelled modal and restores focus after Escape',async()=>{
  mount();const button=screen.getByRole('button',{name:'放大查看：选择账号密码注册，填写后注册'});await userEvent.click(button);
