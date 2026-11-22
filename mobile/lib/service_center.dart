@@ -45,9 +45,9 @@ class NativeServiceLinks extends StatelessWidget {
         ),
         if (isMerchant(m))
           ListTile(
-            leading: const Icon(Icons.verified_user_outlined),
-            title: Text(zh ? '协议与提交' : 'Agreements and submission'),
-            onTap: () => push(context, const NativeVerificationScreen()),
+            leading: const Icon(Icons.bar_chart_outlined),
+            title: Text(m.t('merchantAnalytics')),
+            onTap: () => push(context, const NativeMerchantAnalytics()),
           ),
         ListTile(
           leading: const Icon(Icons.support_agent),
@@ -87,13 +87,18 @@ class NativeServiceLinks extends StatelessWidget {
 
 class NativeServicesScreen extends StatefulWidget {
   final String documentKey;
-  const NativeServicesScreen({super.key, this.documentKey = 'service-info'});
+  final int? documentVersion;
+  const NativeServicesScreen({
+    super.key,
+    this.documentKey = 'service-info',
+    this.documentVersion,
+  });
   @override
   State<NativeServicesScreen> createState() => _NativeServicesScreenState();
 }
 
 class _NativeServicesScreenState extends State<NativeServicesScreen> {
-  int? version;
+  late int? version = widget.documentVersion;
   @override
   Widget build(BuildContext context) {
     final m = ModelScope.of(context), zh = m.language == 'zh';
@@ -434,187 +439,6 @@ class NativeFreeStorage extends StatelessWidget {
 }
 
 /// Legacy entry opens the existing enterprise editor at the agreement step.
-class NativeVerificationScreen extends StatelessWidget {
-  const NativeVerificationScreen({super.key});
-  @override
-  Widget build(BuildContext context) => MerchantVendorPane(
-    builder: (item) =>
-        EditorScreen(kind: 'vendor', item: item, initialSection: 'review'),
-  );
-}
-
-class NativePublicationAgreements extends StatefulWidget {
-  final bool hideAccepted;
-  const NativePublicationAgreements({super.key, this.hideAccepted = false});
-  @override
-  State<NativePublicationAgreements> createState() =>
-      _NativePublicationAgreementsState();
-}
-
-class _NativePublicationAgreementsState
-    extends State<NativePublicationAgreements> {
-  List<Json> documents = [], acceptances = [];
-  String? source;
-  String error = '';
-  bool loading = true, busy = false, agreed = false;
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final m = ModelScope.of(context);
-    final next = '${m.scope}:${m.token}';
-    if (source != next) {
-      source = next;
-      loading = true;
-      agreed = false;
-      unawaited(load());
-    }
-  }
-
-  Future<void> load() async {
-    final m = ModelScope.of(context), expected = source;
-    try {
-      final result = asMap(await m.api('/merchant/verification'));
-      if (!mounted || source != expected) return;
-      setState(() {
-        documents = rows(
-          result['documents'],
-        ).where((d) => d['key'] != 'service-info').toList();
-        acceptances = rows(result['acceptances']);
-        loading = false;
-        error = '';
-        agreed = false;
-      });
-    } catch (e) {
-      if (mounted && source == expected) {
-        setState(() {
-          error = e is ApiFailure ? e.code : 'network_error';
-          loading = false;
-        });
-      }
-    }
-  }
-
-  Future<void> accept() async {
-    if (busy || !agreed || documents.isEmpty) return;
-    final m = ModelScope.of(context), expected = source;
-    setState(() => busy = true);
-    try {
-      await m.api(
-        '/merchant/service-acceptances',
-        method: 'POST',
-        data: {
-          'agreements': serviceAgreementRefs(
-            documents
-                .where(
-                  (d) => !acceptances.any(
-                    (a) =>
-                        a['document_id'] == d['id'] &&
-                        a['digest'] == d['digest'],
-                  ),
-                )
-                .toList(),
-          ),
-          'source': Platform.isIOS ? 'ios' : 'android',
-        },
-      );
-      if (!mounted || source != expected) return;
-      await load();
-    } catch (e) {
-      if (mounted && source == expected) {
-        setState(() => error = e is ApiFailure ? e.code : 'network_error');
-      }
-    } finally {
-      if (mounted && source == expected) setState(() => busy = false);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final m = ModelScope.of(context), zh = m.language == 'zh';
-    final accepted =
-        documents.length == 3 &&
-        documents.every(
-          (d) => acceptances.any(
-            (a) => a['document_id'] == d['id'] && a['digest'] == d['digest'],
-          ),
-        );
-    if (m.token.isEmpty) {
-      return Text(
-        zh ? '注册／登录后可确认协议并提交资料。' : 'Sign in to accept agreements and submit.',
-      );
-    }
-    if (loading) {
-      return const Padding(
-        padding: EdgeInsets.all(16),
-        child: Center(child: CircularProgressIndicator()),
-      );
-    }
-    if (accepted && widget.hideAccepted) return const SizedBox.shrink();
-    final visibleDocuments = documents
-        .where(
-          (d) => !acceptances.any(
-            (a) => a['document_id'] == d['id'] && a['digest'] == d['digest'],
-          ),
-        )
-        .toList();
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              zh ? '服务协议确认' : 'Service agreements',
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
-            if (error.isNotEmpty) ...[
-              Text(m.t(error)),
-              TextButton(
-                onPressed: busy ? null : load,
-                child: Text(m.t('retry')),
-              ),
-            ],
-            for (final d in visibleDocuments)
-              ExpansionTile(
-                title: Text(
-                  '${d[zh ? 'title' : 'title_en']} · v${d['version']}',
-                ),
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.all(12),
-                    child: NativeServiceDocument(document: d),
-                  ),
-                ],
-              ),
-            if (accepted)
-              Text(zh ? '已确认当前版本协议' : 'Current agreements accepted')
-            else ...[
-              CheckboxListTile(
-                contentPadding: EdgeInsets.zero,
-                value: agreed,
-                onChanged: busy
-                    ? null
-                    : (v) => setState(() => agreed = v == true),
-                title: Text(
-                  zh
-                      ? '我已阅读并同意以上当前版本协议'
-                      : 'I have read and accept the current agreements above',
-                ),
-              ),
-              FilledButton(
-                onPressed: busy || !agreed || documents.length != 3
-                    ? null
-                    : accept,
-                child: Text(zh ? '确认协议' : 'Accept agreements'),
-              ),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-}
-
 class NativeServiceRequestScreen extends StatefulWidget {
   final String initialKind;
   const NativeServiceRequestScreen({super.key, this.initialKind = 'complaint'});

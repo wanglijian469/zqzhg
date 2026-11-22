@@ -405,6 +405,19 @@ void main() {
               'data': jsonDecode(r.body)['data'],
             });
           }
+          if (r.url.path.endsWith('/merchant/verification')) {
+            final keys = ['terms', 'privacy', 'showroom-agreement'];
+            return response({
+              'documents': [
+                for (final (i, key) in keys.indexed)
+                  {'id': i + 1, 'key': key, 'version': 1, 'digest': key},
+              ],
+              'acceptances': [
+                for (final (i, key) in keys.indexed)
+                  {'document_id': i + 1, 'digest': key},
+              ],
+            });
+          }
           if (r.url.path.endsWith('/submit')) {
             submits++;
             return submits == 1

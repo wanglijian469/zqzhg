@@ -1,0 +1,98 @@
+.product-reference-price {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: .2rem .55rem;
+  color: var(--ink, #122439);
+}
+.product-reference-price strong {
+  color: var(--primary, #0759ad);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.item-card .card-content .product-reference-price {
+  margin: .3rem 0 .55rem;
+}
+.reference-price-fields,
+.product-consultation fieldset {
+  display: grid;
+  gap: .75rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.reference-price-fields {
+  margin-block: .75rem;
+}
+.reference-price-amounts,
+.consultation-field-grid,
+.consultation-filters {
+  display: grid;
+  gap: .75rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  align-items: end;
+}
+.reference-price-fields label,
+.product-consultation label,
+.consultation-filters label {
+  min-width: 0;
+  margin: 0;
+}
+.product-consultation form {
+  max-width: 46rem;
+}
+.product-consultation .button {
+  justify-self: start;
+}
+.consultation-consent label {
+  display: flex;
+  gap: .55rem;
+  align-items: flex-start;
+}
+.consultation-consent input {
+  flex: 0 0 auto;
+  width: auto;
+  margin-top: .25rem;
+}
+.consultation-consent a {
+  display: inline-block;
+  margin: .3rem 0 0 1.45rem;
+}
+.consultation-records {
+  display: grid;
+  gap: .75rem;
+  margin-top: 1rem;
+}
+.consultation-record {
+  min-width: 0;
+  border: 1px solid var(--line, #dce4ee);
+  border-radius: .7rem;
+  padding: 1rem;
+  overflow-wrap: anywhere;
+}
+.consultation-record header,
+.consultation-record-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: start;
+  gap: .45rem .75rem;
+}
+.consultation-record h2 {
+  font-size: 1rem;
+  margin: 0 0 .2rem;
+}
+.consultation-record-message {
+  white-space: pre-wrap;
+  margin: .75rem 0;
+}
+.consultation-record dl {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .3rem .7rem;
+  margin: .75rem 0;
+}
+.consultation-record dd {
+  margin: 0;
+}

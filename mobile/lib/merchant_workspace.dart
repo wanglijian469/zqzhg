@@ -280,9 +280,9 @@ class MerchantWorkspace extends StatelessWidget {
       title: 'merchantCenter',
       actions: [
         IconButton(
-          tooltip: syncText(context, '协议与提交', 'Agreements and submission'),
-          onPressed: () => push(context, const NativeVerificationScreen()),
-          icon: const Icon(Icons.verified_user_outlined),
+          tooltip: m.t('merchantAnalytics'),
+          onPressed: () => push(context, const NativeMerchantAnalytics()),
+          icon: const Icon(Icons.bar_chart_outlined),
         ),
         IconButton(
           tooltip: syncText(context, '入驻与服务说明', 'Admission and services'),

@@ -81,6 +81,7 @@ type Content struct {
 	UpdatedAt           time.Time `json:"updated_at"`
 }
 type Payload struct {
+	ReferencePrice          *ReferencePrice `json:"reference_price,omitempty"`
 	ProductDetails          *ProductDetails `json:"product_details,omitempty"`
 	PrimaryCategoryID       uint64          `json:"primary_category_id"`
 	SecondaryCategoryIDs    []uint64        `json:"secondary_category_ids"`

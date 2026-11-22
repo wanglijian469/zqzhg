@@ -671,11 +671,14 @@ class _NativeDouyinEditorState extends State<NativeDouyinEditor> {
       data = asMap(result['data']);
       if (submit) {
         if (!await sessionReady() || !mounted) return;
-        await m.api(
-          await m.videoPath('/merchant/resources/${result['id']}/submit'),
-          method: 'POST',
-          data: {'revision_id': result['revision_id']},
+        final request = await m.videoPath(
+          '/merchant/resources/${result['id']}/submit',
         );
+        if (!mounted) return;
+        final submitted = await submitMerchantMaterial(context, request, {
+          'revision_id': result['revision_id'],
+        });
+        if (!submitted) return;
         if (mounted) Navigator.pop(context, true);
       } else {
         setState(() => notice = '草稿已保存，提交审核通过后才会公开。');
@@ -860,7 +863,6 @@ class _NativeDouyinEditorState extends State<NativeDouyinEditor> {
                 ? null
                 : (value) => setState(() => data['purpose'] = value),
           ),
-          const NativePublicationAgreements(hideAccepted: true),
           Text(
             zh
                 ? '视频保存在原平台，上传的封面计入展厅存储。修改审核期间继续展示已公开的版本。'

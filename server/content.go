@@ -106,6 +106,9 @@ func (a *App) validatePayloadMode(tx *gorm.DB, who Account, kind string, p *Payl
 		code := "invalid_request"
 		return &FieldValidationError{Code: code, Fields: issues}
 	}
+	if p.ReferencePrice != nil && (kind != "product" || !p.ReferencePrice.valid()) {
+		return fieldFailure("invalid_reference_price", "reference_price", "invalid_reference_price")
+	}
 	if kind == "vendor" && p.RegionCode == "" {
 		if e := resolveTextRegion(tx, p); e != nil {
 			return e

@@ -718,13 +718,9 @@ extension _MerchantFormFlow on _EditorScreenState {
                                         'The last save was not confirmed. Check your product list.',
                                       ),
                               ),
-                            if (existingCompany) ...[
-                              companySectionBody(),
-                              if (companySection != 'video')
-                                const NativePublicationAgreements(
-                                  hideAccepted: true,
-                                ),
-                            ] else if (product)
+                            if (existingCompany)
+                              companySectionBody()
+                            else if (product)
                               Column(
                                 children: [
                                   for (final (i, body) in [
@@ -743,15 +739,7 @@ extension _MerchantFormFlow on _EditorScreenState {
                               if (productStep == 0) companyBasics(),
                               if (productStep == 1)
                                 Column(children: [companyExtras(), gallery()]),
-                              if (productStep == 2)
-                                Column(
-                                  children: [
-                                    previewBody(),
-                                    const NativePublicationAgreements(
-                                      hideAccepted: true,
-                                    ),
-                                  ],
-                                ),
+                              if (productStep == 2) previewBody(),
                             ],
                             space(16),
                             Text(

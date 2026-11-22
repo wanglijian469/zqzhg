@@ -4,7 +4,6 @@ import {useEffect,useRef,useState} from 'react';
 import {Link} from 'react-router-dom';
 import {api,APIError} from './api';
 import {Loading,Modal} from './ui';
-import {PublicationAgreements} from './service-center';
 import {useAIImportResult} from './ai-import-result';
 import {CompanyReview,ProductReview,CropEditor} from './ai-import-editors';
 import {base,stages,aiMessages,errorText} from './ai-import-common';
@@ -83,7 +82,7 @@ export function TaskReview({id}:{id:number}){
   <div role="tablist" className="ai-review-tabs" aria-label="AI识别资料"><button role="tab" aria-selected={tab==='company'} onClick={()=>setTab('company')}>企业资料</button><button role="tab" aria-selected={tab==='product'} onClick={()=>setTab('product')}>产品资料（{data.products.length}）</button></div>
   <section role="tabpanel" hidden={tab!=='company'} aria-label="企业资料">
    {data.company?<><CompanyReview key={'company'+data.company.id} draft={data.company} existing={data.existing_company} assets={data.assets} locked={busy||!editable||itemWorking('company')||!!data.company.content_id||!!data.company.active_batch_id} reload={result.reload} onSnapshot={v=>{snapshots.current['company'+v.id]=v}}/>
-    {data.company.content_id?<p className="notice">企业资料已处理，当前平台状态：{data.existing_company?.status==='pending'?'待审核':data.existing_company?.status==='approved'?'已通过':data.existing_company?.status||'已提交'}。<Link to="/merchant/booth">查看企业资料</Link></p>:<div className="ai-submit-bar"><PublicationAgreements/><button className="button" disabled={busy||!editable||!!data.company.active_batch_id} onClick={()=>begin('company')}>确认并提交企业资料</button></div>}
+    {data.company.content_id?<p className="notice">企业资料已处理，当前平台状态：{data.existing_company?.status==='pending'?'待审核':data.existing_company?.status==='approved'?'已通过':data.existing_company?.status||'已提交'}。<Link to="/merchant/booth">查看企业资料</Link></p>:<div className="ai-submit-bar"><button className="button" disabled={busy||!editable||!!data.company.active_batch_id} onClick={()=>begin('company')}>确认并提交企业资料</button></div>}
    </>:<p>企业资料尚未生成。已有企业仍可先核对和提交产品；新企业可<Link to="/merchant/booth/edit">手动填写企业资料</Link>。</p>}
   </section>
   <section role="tabpanel" hidden={tab!=='product'} aria-label="产品资料">
@@ -94,11 +93,11 @@ export function TaskReview({id}:{id:number}){
    {!filtered.length&&<p className="notice">当前筛选下没有产品。</p>}
    <div className="ai-actions ai-pagination"><button disabled={current<=1} onClick={()=>setPage(current-1)}>上一页</button><span>第 {current}／{pages} 页，每页5项</span><button disabled={current>=pages} onClick={()=>setPage(current+1)}>下一页</button></div>
    <details className="workspace-panel"><summary>图片裁剪、合并产品</summary><div className="ai-actions"><button disabled={busy||!editable} onClick={()=>setCrop(true)}>从来源页裁剪图片／图纸</button><input aria-label="合并后产品名称" placeholder="合并后产品名称" value={mergeName} onChange={e=>setMergeName(e.target.value)}/><button disabled={busy||chosen.length<2||!mergeName.trim()} onClick={()=>void act(()=>api(base+'/tasks/'+id+'/products/merge',{method:'POST',body:JSON.stringify({name:mergeName,products:chosen.map(p=>({id:p.id,version:p.version}))})},'merchant'))}>合并所选产品</button></div></details>
-   <div className="ai-submit-bar"><PublicationAgreements/><div className="ai-actions"><strong>已选择 {chosen.length} 项</strong><button disabled={busy||!chosen.length||!editable} onClick={()=>void saveSelected()}>保存草稿</button><button className="button" disabled={busy||!editable||!chosen.length||!data.existing_company} onClick={()=>begin('product')}>确认并提交所选产品</button></div></div>
+   <div className="ai-submit-bar"><div className="ai-actions"><strong>已选择 {chosen.length} 项</strong><button disabled={busy||!chosen.length||!editable} onClick={()=>void saveSelected()}>保存草稿</button><button className="button" disabled={busy||!editable||!chosen.length||!data.existing_company} onClick={()=>begin('product')}>确认并提交所选产品</button></div></div>
   </section>
   {confirm&&<Modal close={()=>{if(!busy)setConfirm(undefined)}} closeDisabled={busy}><h2>{confirm.kind==='company'?'确认本次企业资料':'确认本批次产品资料'}</h2><p>只提交下列当前编辑版本；平台审核通过前不会公开。</p><ul>{checks.map((v,i)=><li key={i}><strong>{v.name}</strong>{v.missing.length?<p className="notice error">{v.missing.join('；')}</p>:<span> · 必填项初检通过</span>}</li>)}</ul>
    {checks.some(v=>v.requires)&&<label>本批次待确认事项的核对／修正说明<textarea value={resolution} onChange={e=>setResolution(e.target.value)} placeholder="请对照原始画册核对后填写，不自动代填确认。"/></label>}
-   <PublicationAgreements/>{error&&<p role="alert" className="notice error">{error}</p>}<div className="ai-actions"><button disabled={busy} onClick={()=>setConfirm(undefined)}>返回修改</button><button className="button" disabled={busy||unresolved||checks.some(v=>v.missing.length>0)} onClick={()=>void submit()}>{busy?'正在保存并提交…':'确认内容并提交平台审核'}</button></div>
+   {error&&<p role="alert" className="notice error">{error}</p>}<div className="ai-actions"><button disabled={busy} onClick={()=>setConfirm(undefined)}>返回修改</button><button className="button" disabled={busy||unresolved||checks.some(v=>v.missing.length>0)} onClick={()=>void submit()}>{busy?'正在保存并提交…':'确认内容并提交平台审核'}</button></div>
   </Modal>}
   {crop&&<Modal close={()=>setCrop(false)}><CropEditor task={task} pages={data.assets.filter(v=>v.image_type==='page')} onDone={()=>{setCrop(false);result.reload()}}/></Modal>}
  </>;

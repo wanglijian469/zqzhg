@@ -873,19 +873,23 @@ class _NativeResourceListState extends State<NativeResourceList> {
                                         ? null
                                         : () async {
                                             try {
-                                              await m.api(
-                                                item['kind'] == 'video'
-                                                    ? await m.videoPath(
-                                                        '/merchant/resources/${item['id']}/submit',
-                                                      )
-                                                    : '/merchant/resources/${item['id']}/submit',
-                                                method: 'POST',
-                                                data: {
-                                                  'revision_id':
-                                                      item['revision_id'],
-                                                },
-                                              );
-                                              refresh();
+                                              final path =
+                                                  '/merchant/resources/${item['id']}/submit';
+                                              final request =
+                                                  item['kind'] == 'video'
+                                                  ? await m.videoPath(path)
+                                                  : path;
+                                              if (!context.mounted) return;
+                                              final submitted =
+                                                  await submitMerchantMaterial(
+                                                    context,
+                                                    request,
+                                                    {
+                                                      'revision_id':
+                                                          item['revision_id'],
+                                                    },
+                                                  );
+                                              if (submitted) refresh();
                                             } catch (e) {
                                               if (context.mounted) {
                                                 showError(context, e);
@@ -1817,13 +1821,13 @@ class _NativeResourceEditorState extends State<NativeResourceEditor> {
       data = asMap(r['data']);
       await persist();
       if (submit) {
-        await m.api(
-          widget.kind == 'video'
-              ? await m.videoPath('/merchant/resources/${r['id']}/submit')
-              : '/merchant/resources/${r['id']}/submit',
-          method: 'POST',
-          data: {'revision_id': r['revision_id']},
-        );
+        final path = '/merchant/resources/${r['id']}/submit';
+        final request = widget.kind == 'video' ? await m.videoPath(path) : path;
+        if (!mounted) return;
+        final submitted = await submitMerchantMaterial(context, request, {
+          'revision_id': r['revision_id'],
+        });
+        if (!submitted) return;
         await m.prefs.remove(draftKey!);
         if (mounted) Navigator.pop(context, true);
       } else if (mounted) {

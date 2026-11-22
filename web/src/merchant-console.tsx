@@ -3,13 +3,16 @@ import {FilePublicationNotice} from './file-publication-notice';
 import {lazyRoute} from './lazy-route';
 const AIImport=lazyRoute(()=>import('./ai-import'));
 import {VendorProductCategoryManager} from './vendor-product-categories';
-import {VerificationPage,ServiceLinks,PrivacyControls} from './service-center';
+import {ServiceLinks,PrivacyControls} from './service-center';
+import {MerchantAnalytics} from './merchant-analytics';
+import {MerchantAgreementPrompt} from './merchant-agreement-prompt';
 import {ShowroomLinkEditor} from './showroom-link-editor';
 import {CompanyEditPage,CompanyChecklist} from './company-editor';
 import {ProductEditor} from './product-editor';
+import {ProductConsultationsInbox} from './product-consultations-inbox';
 import {useContext,useEffect,useRef,useState} from 'react';
 import {Link,NavLink,Navigate,Route,Routes,useLocation,useNavigate,useParams,useSearchParams} from 'react-router-dom';
-import {ArrowLeft,Building2,ChevronLeft,ChevronRight,Globe2,Home,LayoutDashboard,Settings,Menu,Package,Plus,Share2,Star,Tractor,X} from 'lucide-react';
+import {ArrowLeft,Building2,ChevronLeft,ChevronRight,Globe2,Home,LayoutDashboard,ChartColumn,MessageSquare,Settings,Menu,Package,Plus,Share2,Star,Tractor,X} from 'lucide-react';
 import {Confirmation,ContentInfo,ErrorState,Loading,MediaImage,Modal,Pager,ReviewHistory,display,useLanguage,useLoad} from './ui';
 import {api,token} from './api';
 import type {Item,MerchantDashboard,Page} from './types';
@@ -36,7 +39,7 @@ export function MerchantWorkspace(){
  if(!entered)return <Navigate to={'/merchant/login?next='+encodeURIComponent(location.pathname+location.search)} replace/>;
  return <><MerchantConsole logout={()=>void logout()}/>{expired&&<Modal close={()=>void logout()}><h2>{t('merchantSessionExpired')}</h2><p>{t('merchantSessionRetained')}</p><MerchantAuth defaultMode="account" onLogin={()=>{if(account.current!==sessionStorage.getItem('zqzt.merchant.id')){window.location.assign('/merchant');return}setExpired(false)}}/></Modal>}</>;
 }
-const navigation=[{path:'/merchant/verification',key:'companyVerification',Icon:Building2},{path:'/merchant',key:'dashboard',Icon:LayoutDashboard},{path:'/merchant/ai-import',key:'aiSmartBuild',Icon:Building2},{path:'/merchant/booth',key:'boothManage',Icon:Building2},{path:'/merchant/products',key:'productManage',Icon:Package},{path:'/merchant/product-categories',key:'vendorProductCategories',Icon:Package},{path:'/merchant/promotion',key:'promotion',Icon:Share2},{path:'/merchant/settings',key:'appSettings',Icon:Settings}];
+const navigation=[{path:'/merchant/analytics',key:'merchantAnalytics',Icon:ChartColumn},{path:'/merchant',key:'dashboard',Icon:LayoutDashboard},{path:'/merchant/ai-import',key:'aiSmartBuild',Icon:Building2},{path:'/merchant/booth',key:'boothManage',Icon:Building2},{path:'/merchant/products',key:'productManage',Icon:Package},{path:'/merchant/product-consultations',key:'productConsultations',Icon:MessageSquare},{path:'/merchant/product-categories',key:'vendorProductCategories',Icon:Package},{path:'/merchant/promotion',key:'promotion',Icon:Share2},{path:'/merchant/settings',key:'appSettings',Icon:Settings}];
 export function MerchantConsole({logout,notice}:{logout:()=>void;notice?:string}){
  const {t,lang,toggle}=useLanguage();const location=useLocation();const [collapsed,setCollapsed]=useState(()=>sessionStorage.getItem('zqzt.merchant.collapsed')==='1');const [drawer,setDrawer]=useState(false);const aside=useRef<HTMLElement>(null);const toggleRef=useRef<HTMLButtonElement>(null);const [generation,setGeneration]=useState(0);
  const business=useBusinessAccount();const canLoad=sessionStorage.getItem('zqzt.merchant.role')!=='visitor'&&business.account?.role!=='visitor'&&!!token('merchant')&&(!location.pathname.startsWith('/merchant/opportunities')||business.account?.role==='merchant');
@@ -47,12 +50,13 @@ export function MerchantConsole({logout,notice}:{logout:()=>void;notice?:string}
  {drawer&&<button className="workspace-shade" aria-label={t('close')} onClick={()=>setDrawer(false)}/>}
  <aside ref={aside} className="workspace-sidebar" aria-label={t('merchantWorkspace')} {...(drawer?{role:'dialog','aria-modal':true}:{})}><Link className="workspace-brand" to="/" title={t('backWebsite')}><span><Tractor size={26}/></span><b>{t('brand')}<small>{t('merchantWorkspace')}</small></b></Link><button className="workspace-drawer-close" aria-label={t('close')} onClick={()=>setDrawer(false)}><X/></button><p className="workspace-nav-label">{t('companyManagement')}</p><nav aria-label={lang==='zh'?'厂商工作台导航':'Supplier workspace navigation'}>{navigation.map(({path,key,Icon})=><NavLink key={path} to={path} end={path==='/merchant'} title={t(key)}><Icon size={20}/><span>{t(key)}</span></NavLink>)}</nav><div className="workspace-sidebar-bottom"><Link to="/app"><Package size={18}/><span>{t('downloadApp')}</span></Link><button onClick={()=>{setCollapsed(v=>{sessionStorage.setItem('zqzt.merchant.collapsed',v?'0':'1');return !v})}} aria-label={t(collapsed?'expandNavigation':'collapseNavigation')}>{collapsed?<ChevronRight size={18}/>:<ChevronLeft size={18}/>}<span>{t('collapseNavigation')}</span></button></div></aside>
  <div className="workspace-main"><header className="workspace-topbar"><button ref={toggleRef} className="workspace-menu" aria-label={t('openMerchantNavigation')} aria-expanded={drawer} onClick={()=>setDrawer(true)}><Menu/></button><div className="workspace-topbar-title"><strong title={heading}>{heading}</strong><small>{t('merchantWorkspace')} / {t(active.key)}</small></div><div className="workspace-topbar-actions">{vendor?.public_visible&&<Link to={vendorPath(vendor)} target="_blank"><Building2 size={17}/><span>{t('viewShowroom')}</span></Link>}<Link to="/"><Home size={17}/><span>{t('backWebsite')}</span></Link><button onClick={toggle} aria-label={lang==='zh'?'Switch to English':'切换为中文'}><Globe2 size={17}/>{lang==='zh'?'English':'中文'}</button></div></header>
- <main className="workspace-content"><ProcurementDemoBanner supplier/><FilePublicationNotice/>{(notice||location.state?.notice)&&<p className="notice success" role="status">{t(notice||location.state.notice)}</p>}{business.account?.role==='visitor'&&!location.pathname.startsWith('/merchant/opportunities')?<section className="workspace-panel"><BecomeProcurementSupplier/></section>:<Routes>
- <Route path="/merchant/files" element={<EnterpriseFiles/>}/><Route path="/merchant/verification" element={<VerificationPage/>}/><Route path="/merchant" element={<Dashboard vendor={vendor} booth={booth} stats={stats}/>}/>
+ <main className="workspace-content"><MerchantAgreementPrompt/><ProcurementDemoBanner supplier/><FilePublicationNotice/>{(notice||location.state?.notice)&&<p className="notice success" role="status">{t(notice||location.state.notice)}</p>}{business.account?.role==='visitor'&&!location.pathname.startsWith('/merchant/opportunities')?<section className="workspace-panel"><BecomeProcurementSupplier/></section>:<Routes>
+ <Route path="/merchant/files" element={<EnterpriseFiles/>}/><Route path="/merchant/verification" element={<Navigate to="/merchant/analytics" replace/>}/><Route path="/merchant/analytics" element={<MerchantAnalytics/>}/><Route path="/merchant" element={<Dashboard vendor={vendor} booth={booth} stats={stats}/>}/>
  <Route path="/merchant/booth" element={<BoothPage vendor={vendor} booth={booth} refresh={refresh}/>}/>
  <Route path="/merchant/booth/edit" element={booth.error?<ErrorState code={booth.error} retry={booth.reload}/>:booth.data?<CompanyEditPage vendor={vendor} changed={refresh}/>:<Loading/>}/>
  <Route path="/merchant/product-categories" element={vendor?<VendorProductCategoryManager/>:booth.error?<ErrorState code={booth.error} retry={booth.reload}/>:booth.data?<NoBooth/>:<Loading/>}/>
  <Route path="/merchant/ai-import" element={<AIImport/>}/><Route path="/merchant/ai-import/:id" element={<AIImport/>}/>
+ <Route path="/merchant/product-consultations" element={<ProductConsultationsInbox role="merchant"/>}/>
  <Route path="/merchant/products" element={<ProductsPage vendor={vendor} key={generation}/>}/>
  <Route path="/merchant/products/representatives" element={vendor?<RepresentativeProducts/>:booth.error?<ErrorState code={booth.error} retry={booth.reload}/>:booth.data?<NoBooth/>:<Loading/>}/>
  <Route path="/merchant/products/new" element={vendor?<EditPage changed={refresh} create/>:booth.error?<ErrorState code={booth.error} retry={booth.reload}/>:booth.data?<NoBooth/>:<Loading/>}/>

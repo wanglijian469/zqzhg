@@ -1,14 +1,97 @@
 // @vitest-environment jsdom
-import {afterEach,beforeEach,expect,it,vi} from 'vitest';
-import {cleanup,render,screen,waitFor} from '@testing-library/react';
+import {afterEach, beforeEach, expect, it, vi} from 'vitest';
+import {cleanup, render, screen, waitFor, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {BrowserRouter} from 'react-router-dom';
-import {PublicationAgreements} from './service-center';
+import {api, body} from './api';
+import {MerchantAgreementPrompt} from './merchant-agreement-prompt';
 import {operationText} from './operation-labels';
-const docs=['terms','privacy','showroom-agreement'].map((key,i)=>({id:i+1,key,version:2,digest:key+'-v2',title:key,title_en:key,body:'资料审核后公开。',body_en:'Reviewed before publication.',effective_at:'2026-10-29T00:00:00Z'}));
-let accepted=false;const writes=vi.fn();
-beforeEach(()=>{accepted=false;writes.mockReset();sessionStorage.clear();sessionStorage.setItem('zqzt.merchant','test-session');vi.stubGlobal('fetch',vi.fn(async(url:string,options?:RequestInit)=>{if(options?.method==='POST'){writes(url,JSON.parse(options.body as string));accepted=true;return new Response('{}')}return new Response(JSON.stringify({documents:docs,acceptances:accepted?docs.map(d=>({document_id:d.id,digest:d.digest})):[]}))}));});
-afterEach(()=>{cleanup();vi.unstubAllGlobals();sessionStorage.clear()});
-it('confirms versioned agreements inline without identity fields, uploads or parent form submit',async()=>{const submitted=vi.fn((e:React.FormEvent)=>e.preventDefault());render(<BrowserRouter><form onSubmit={submitted}><PublicationAgreements/></form></BrowserRouter>);const checkbox=await screen.findByRole('checkbox');expect((checkbox as HTMLInputElement).checked).toBe(false);expect(screen.queryByRole('textbox')).toBeNull();expect(document.querySelector('input[type=file]')).toBeNull();await userEvent.click(checkbox);await userEvent.click(screen.getByRole('button',{name:'确认协议'}));await screen.findByText('已确认当前版本协议');expect(submitted).not.toHaveBeenCalled();expect(writes).toHaveBeenCalledOnce();expect(writes.mock.calls[0][0]).toContain('/merchant/service-acceptances');expect(writes.mock.calls[0][1].agreements).toEqual(docs.map(({key,version,digest})=>({key,version,digest})));});
-it('reports failures and permits retry without accepting on the user behalf',async()=>{let failed=false;vi.stubGlobal('fetch',vi.fn(async(_url:string,o?:RequestInit)=>{if(o?.method==='POST'&&!failed){failed=true;return new Response(JSON.stringify({error:{code:'agreement_required'}}),{status:409})}if(o?.method==='POST')accepted=true;return new Response(JSON.stringify({documents:docs,acceptances:accepted?docs.map(d=>({document_id:d.id,digest:d.digest})):[]}))}));render(<BrowserRouter><PublicationAgreements/></BrowserRouter>);await userEvent.click(await screen.findByRole('checkbox'));await userEvent.click(screen.getByRole('button',{name:'确认协议'}));await waitFor(()=>expect(failed).toBe(true));expect(screen.queryByText('已确认当前版本协议')).toBeNull();await userEvent.click(screen.getByRole('button',{name:'确认协议'}));await screen.findByText('已确认当前版本协议');});
-it('uses audit action labels rather than generic error messages',()=>{expect(operationText('phone_password_login','zh')).toBe('密码登录');expect(operationText('visitor_registered','zh')).toBe('普通账号注册');expect(operationText('unknown','zh')).toBe('其他操作');expect(operationText('unknown','en')).toBe('Other activity');});
+
+const keys = ['terms', 'privacy', 'showroom-agreement'];
+const docs = (version: number) => keys.map((key, i) => ({
+  id: version * 10 + i, key, version, digest: key + '-' + version, title: key, title_en: key,
+}));
+const writes = vi.fn();
+const submit = vi.fn();
+let version: number, failAcceptance: boolean;
+let accepted: {document_id: number; digest: string}[];
+
+beforeEach(() => {
+  version = 1; accepted = []; failAcceptance = false;
+  writes.mockReset(); submit.mockReset();
+  sessionStorage.setItem('zqzt.merchant', 'fixture');
+  vi.stubGlobal('fetch', vi.fn(async (url: string, options?: RequestInit) => {
+    if (url.endsWith('/merchant/verification')) return Response.json({documents: docs(version), acceptances: accepted});
+    if (url.endsWith('/merchant/service-acceptances')) {
+      const data = JSON.parse(options?.body as string);
+      writes(data);
+      if (failAcceptance) return Response.json({error: {code: 'network_error'}}, {status: 503});
+      if (data.agreements.some((d: {version: number}) => d.version !== version)) {
+        return Response.json({error: {code: 'agreement_required'}}, {status: 409});
+      }
+      accepted = [...accepted, ...docs(version).map(d => ({document_id: d.id, digest: d.digest}))];
+      return Response.json({ok: true});
+    }
+    if (url.endsWith('/contents/12/submit')) submit(JSON.parse(options?.body as string));
+    return Response.json({});
+  }));
+});
+afterEach(() => {cleanup(); vi.unstubAllGlobals(); sessionStorage.clear();});
+
+function flow() {
+  render(<BrowserRouter><MerchantAgreementPrompt/><textarea aria-label="草稿" defaultValue="原有草稿"/>
+    <button onClick={() => void api('/merchant/contents/12/submit', {method:'POST', body:body({revision_id: 7})}, 'merchant').catch(() => {})}>
+      提交资料
+    </button></BrowserRouter>);
+  return userEvent.setup();
+}
+const open = async (user: ReturnType<typeof userEvent.setup>) => {
+  await user.click(screen.getByRole('button', {name:'提交资料'}));
+  return screen.findByRole('dialog');
+};
+const accept = (user: ReturnType<typeof userEvent.setup>) => user.click(screen.getByRole('button', {name:'同意并继续'}));
+
+it('only records confirmed versions, skips repeat confirmation and refreshes a superseded version', async () => {
+  const user = flow();
+  const dialog = await open(user);
+  expect(writes).not.toHaveBeenCalled();
+  expect(submit).not.toHaveBeenCalled();
+  expect(within(dialog).getByRole('link', {name:'terms · v1'}).getAttribute('href')).toBe('/services/terms?version=1');
+  version = 2;
+  await accept(user);
+  await screen.findByRole('link', {name:'terms · v2'});
+  expect(submit).not.toHaveBeenCalled();
+  await accept(user);
+  await waitFor(() => expect(submit).toHaveBeenCalledTimes(1));
+  expect(writes).toHaveBeenLastCalledWith({
+    agreements: docs(2).map(({key, version, digest}) => ({key,version,digest})), source:'web',
+  });
+  await user.click(screen.getByRole('button', {name:'提交资料'}));
+  await waitFor(() => expect(submit).toHaveBeenCalledTimes(2));
+  expect(writes).toHaveBeenCalledTimes(2);
+  expect(screen.queryByRole('dialog')).toBeNull();
+});
+
+it('keeps the draft on cancellation and can retry a failed confirmation', async () => {
+  const user = flow();
+  const dialog = await open(user);
+  await user.click(within(dialog).getByRole('button', {name:'cancel'}));
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  expect((screen.getByLabelText('草稿') as HTMLTextAreaElement).value).toBe('原有草稿');
+  expect(writes).not.toHaveBeenCalled();
+  expect(submit).not.toHaveBeenCalled();
+  failAcceptance = true;
+  await open(user);
+  await accept(user);
+  await screen.findByRole('alert');
+  expect(submit).not.toHaveBeenCalled();
+  failAcceptance = false;
+  await accept(user);
+  await waitFor(() => expect(submit).toHaveBeenCalledTimes(1));
+});
+
+it('keeps translated audit labels', () => {
+  expect(operationText('phone_password_login', 'zh')).toBe('密码登录');
+  expect(operationText('visitor_registered', 'zh')).toBe('普通账号注册');
+  expect(operationText('unknown', 'en')).toBe('Other activity');
+});

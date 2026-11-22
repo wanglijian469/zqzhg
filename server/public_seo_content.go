@@ -54,6 +54,7 @@ var seoBody = template.Must(template.New("public-content").Funcs(template.FuncMa
 {{end}}
 {{with .Data.Description}}<section><h2>{{if $.Company}}企业介绍{{else}}产品介绍{{end}}</h2><p style="white-space:pre-wrap;overflow-wrap:anywhere">{{.}}</p></section>{{end}}
 {{if not .Company}}
+<p>参考报价：{{.Data.ReferencePrice.Display}}</p>
 {{with .Model}}<p>型号：{{.}}</p>{{end}}{{with .VendorProductCategory}}<p>产品分类：{{.Name}}</p>{{with .IndustryName}}<p>所属行业大类：{{.}}</p>{{end}}{{end}}{{with .Data.Brand}}<p>品牌：{{.}}</p>{{end}}
 {{with .Data.Parameters}}<section><h2>产品参数</h2><p style="white-space:pre-wrap;overflow-wrap:anywhere">{{.}}</p></section>{{end}}
 <p>所属厂商：<a href="{{.Vendor.URL}}">{{.Vendor.Name}}</a></p>

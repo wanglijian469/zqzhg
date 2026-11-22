@@ -127,6 +127,9 @@ func (a *App) saveOwnedDraft(tx *gorm.DB, target *Content, who Account, contentI
 	if !p.taxonomyFields["product_details"] {
 		p.ProductDetails = previousTaxonomy.ProductDetails
 	}
+	if p.ReferencePrice == nil && !p.taxonomyFields["reference_price"] {
+		p.ReferencePrice = previousTaxonomy.ReferencePrice
+	}
 	if !p.taxonomyFields["vendor_product_category_id"] && legacyChanged {
 		p.VendorProductCategoryID = 0
 	}

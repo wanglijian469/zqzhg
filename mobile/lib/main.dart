@@ -26,6 +26,8 @@ part 'industrial_ui.dart';
 part 'mobile_fields.dart';
 part 'merchant_experience.dart';
 part 'merchant_workspace.dart';
+part 'merchant_analytics.dart';
+part 'merchant_agreements.dart';
 part 'merchant_products.dart';
 part 'resources_experience.dart';
 part 'video_links.dart';
@@ -1843,11 +1845,13 @@ class _EditorScreenState extends State<EditorScreen> {
         guestDraftKey = null;
       }
       if (submit) {
-        await m.api(
+        if (!mounted) return;
+        final submitted = await submitMerchantMaterial(
+          context,
           '/merchant/contents/${saved['id']}/submit',
-          method: 'POST',
-          data: {'revision_id': saved['revision_id']},
+          {'revision_id': saved['revision_id']},
         );
+        if (!submitted) return;
         await m.prefs.remove(draftKey!);
         if (widget.item == null) {
           await m.prefs.remove('draft.${m.scope}.${widget.kind}');

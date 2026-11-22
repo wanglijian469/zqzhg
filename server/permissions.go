@@ -26,6 +26,7 @@ var permissionCatalog = []Permission{
 	{"procurement.read", "查看采购询价", "View procurement"}, {"procurement.review", "审核采购需求", "Review procurement"}, {"procurement.quote", "查看采购报价", "View procurement quotes"}, {"procurement.match", "管理厂商匹配", "Manage procurement matching"}, {"procurement.manage", "处理采购异常", "Moderate procurement"}, {"procurement.stats", "采购统计", "Procurement statistics"},
 	{"vendor.read", "查看厂商", "View manufacturers"}, {"vendor.write", "编辑厂商", "Edit manufacturers"}, {"vendor.review", "审核厂商", "Review manufacturers"}, {"vendor.offline", "下架厂商", "Unpublish manufacturers"},
 	{"product.read", "查看产品", "View products"}, {"product.write", "编辑产品", "Edit products"}, {"product.review", "审核产品", "Review products"}, {"product.offline", "下架产品", "Unpublish products"},
+	{"product_consultation.read", "查看产品咨询留言", "View product consultations"},
 	{"resource.read", "查看视频和图册", "View media resources"}, {"resource.write", "编辑视频和图册", "Edit media resources"}, {"resource.review", "审核视频和图册", "Review media resources"}, {"resource.offline", "下架视频和图册", "Unpublish media resources"},
 	{"taxonomy.manage", "管理分类与地区", "Manage categories and regions"}, {"home.manage", "管理首页展示", "Manage homepage"}, {"analytics.read", "查看访问分析", "View analytics"}, {"analytics.export", "导出访问分析", "Export analytics"}, {"audit.read", "查看操作日志", "View audit logs"}, {"system.read", "查看系统状态", "View system status"},
 }
@@ -172,6 +173,8 @@ func (a *App) permissionForRequest(c *gin.Context) string {
 		}
 	}
 	switch {
+	case path == "product-consultations" && method == http.MethodGet:
+		return "product_consultation.read"
 	case path == "video-links/check":
 		return "resource.write"
 	case strings.HasPrefix(path, "seo/"):
