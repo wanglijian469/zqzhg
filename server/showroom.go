@@ -295,7 +295,15 @@ func (a *App) publicShowroom(c *gin.Context) {
 		dbFail(c, categoryErr)
 		return
 	}
-	c.JSON(200, gin.H{"vendor_product_categories": vendorCategories, "business_category": businessCategory, "representative_products": representatives, "home_products": homeProducts, "item": item, "categories": cats, "product_count": total, "canonical_url": canonical, "resource_counts": resourceCounts})
+	var product3DCount int64
+	if product3DEnabled() && total > 0 {
+		products := a.publicQuery("product").Where("contents.vendor_id=?", item.ID)
+		if e = a.publicProduct3DQuery(products).Count(&product3DCount).Error; e != nil {
+			dbFail(c, e)
+			return
+		}
+	}
+	c.JSON(200, gin.H{"vendor_product_categories": vendorCategories, "business_category": businessCategory, "representative_products": representatives, "home_products": homeProducts, "item": item, "categories": cats, "product_count": total, "product_3d_count": product3DCount, "canonical_url": canonical, "resource_counts": resourceCounts})
 }
 func (a *App) setShowroomSlug(c *gin.Context) { a.saveShowroomAddress(c, true) }
 

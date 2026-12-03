@@ -579,7 +579,7 @@ func (a *App) deleteUnusedMedia(c *gin.Context) {
 	}
 	defer r.work.Unlock()
 	var media Media
-	if a.DB.First(&media, id(c)).Error != nil {
+	if a.DB.First(&media, id(c)).Error != nil || product3DPrivateMedia(media) {
 		fail(c, 404, "not_found")
 		return
 	}

@@ -235,7 +235,7 @@ func (a *App) mediaRead(c *gin.Context) {
 		return
 	}
 	var media Media
-	if a.DB.First(&media, mediaID).Error != nil {
+	if a.DB.First(&media, mediaID).Error != nil || product3DPrivateMedia(media) {
 		fail(c, 404, "not_found")
 		return
 	}

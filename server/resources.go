@@ -224,7 +224,7 @@ func (a *App) validateResource(tx *gorm.DB, r Resource, p *ResourcePayload, read
 	}
 	for _, id := range resourceMedia(*p) {
 		var m Media
-		if tx.First(&m, id).Error != nil || m.OwnerID != r.OwnerID {
+		if tx.First(&m, id).Error != nil || m.OwnerID != r.OwnerID || product3DPrivateMedia(m) {
 			return fmt.Errorf("invalid_media")
 		}
 		var meta MediaMetadata

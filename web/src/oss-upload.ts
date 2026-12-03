@@ -27,8 +27,8 @@ function put(url:string,headers:Record<string,string>,data:Blob,signal:AbortSign
 }
 function pause(ms:number,signal:AbortSignal){return new Promise<void>((resolve,reject)=>{const abort=()=>{clearTimeout(timer);reject(new DOMException('Cancelled','AbortError'))};const timer=setTimeout(()=>{signal.removeEventListener('abort',abort);resolve()},ms);signal.addEventListener('abort',abort,{once:true});if(signal.aborted)abort()})}
 
-export async function uploadCloudFile(file:File,kind:string,purpose:string,role:Role,signal:AbortSignal,onProgress:UploadProgress,path=''){
- const root=prefix(role),key=JSON.stringify([role,token(role),path,kind,purpose,file.name,file.size,file.lastModified]);
+export async function uploadCloudFile(file:File,kind:string,purpose:string,role:Role,signal:AbortSignal,onProgress:UploadProgress,path='',product3D?:{scope:'product_3d_product'|'product_3d_order';id:number}){
+ const root=product3D?`/${role}/product-3d`:prefix(role),key=JSON.stringify([role,token(role),path,kind,purpose,product3D,file.name,file.size,file.lastModified]);
  const business=path.match(/\/(contents|resources)\/(\d+)\//);
  const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(key));const storageKey='zqzt.oss.upload.'+Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('');
  let saved:{id?:string;request_id?:string;created?:number}={};try{saved=JSON.parse(sessionStorage.getItem(storageKey)||'{}');if((saved.created||0)<Date.now()-7200000)saved={}}catch{}
@@ -45,7 +45,7 @@ export async function uploadCloudFile(file:File,kind:string,purpose:string,role:
  }
  if(!id){
   saved={request_id:saved.request_id||crypto.randomUUID(),created:saved.created||Date.now()};persist();
-  auth=await api<Authorization>(root+'/uploads',{method:'POST',signal,body:body({idempotency_key:saved.request_id,kind,purpose,filename:file.name,size:file.size,mime_type:file.type,business_kind:business?.[1]==='contents'?'content':business?'resource':'',business_id:Number(business?.[2]||0)})},role);
+  auth=await api<Authorization>(root+'/uploads',{method:'POST',signal,body:body({idempotency_key:saved.request_id,kind,purpose,filename:file.name,size:file.size,mime_type:file.type,business_kind:product3D?.scope||(business?.[1]==='contents'?'content':business?'resource':''),business_id:product3D?.id||Number(business?.[2]||0)})},role);
   id=auth.session.id;sessions.set(key,id);saved.id=id;persist();
  }else auth=await api<Authorization>(root+'/uploads/'+id+'/authorization',{method:'POST',signal,body:'{}'},role);
  if(auth.session.state==='completed'&&auth.session.media_id){forget();return auth.session.media_id}

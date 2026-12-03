@@ -25,6 +25,19 @@ import (
 //go:embed migrations/*.sql
 var migrations embed.FS
 
+func latestSchemaVersion() int {
+	files, _ := migrations.ReadDir("migrations")
+	latest := 0
+	for _, file := range files {
+		prefix, _, ok := strings.Cut(file.Name(), "_")
+		if ok && strings.HasSuffix(file.Name(), ".sql") {
+			version, _ := strconv.Atoi(prefix)
+			latest = max(latest, version)
+		}
+	}
+	return latest
+}
+
 type Config struct {
 	Env, Addr, MediaDir, WebDir, CORS, SMSProvider, PublicBaseURL string
 	ProcurementDemo                                               bool
@@ -493,6 +506,7 @@ func main() {
 	}
 	if env("BACKGROUND_WORKERS_ENABLED", "true") == "true" {
 		a.startCloudFileWorker(context.Background())
+		a.startProduct3DGeneration(context.Background())
 		a.startSMSMaintenance(context.Background())
 		a.startMediaWorker(context.Background())
 		a.startProcurementWorker(context.Background())
@@ -512,6 +526,7 @@ func main() {
 		// Isolated release acceptance processes synthetic uploads without running
 		// historical AI, scheduled publication or backup jobs from a cloned DB.
 		a.startCloudFileWorker(context.Background())
+		a.startProduct3DGeneration(context.Background())
 	}
 	srv := &http.Server{Addr: cfg.Addr, Handler: a.router(), ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 15 * time.Minute, WriteTimeout: 15 * time.Minute, IdleTimeout: 60 * time.Second}
 	log.Printf("中企展馆 API listening on %s (%s)", cfg.Addr, cfg.Env)
@@ -666,6 +681,7 @@ func (a *App) router() *gin.Engine {
 	a.homeRotationRoutes(admin)
 	a.storageUsageRoutes(admin, merchant)
 	a.cloudFileRoutes(admin, merchant)
+	a.product3DRoutes(pub, merchant, admin)
 	a.analyticsRoutes(pub, admin)
 	a.backupRoutes(admin)
 	a.backupDownloadRoutes(admin, api)
@@ -750,6 +766,9 @@ func (a *App) router() *gin.Engine {
 			return
 		}
 		if a.showroomHTML(c, index) {
+			return
+		}
+		if c.Request.URL.Path == "/demo/product-3d" && product3DEnabled() && a.sendPublicHTML(c, index, 200, "农机具 3D 展示演示 | "+a.brandName(), "交互式 3D 示例模型", a.publicBase(c)+"/demo/product-3d", "noindex,follow") {
 			return
 		}
 		if privateSPAPath(c.Request.URL.Path) {

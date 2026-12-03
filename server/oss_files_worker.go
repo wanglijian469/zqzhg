@@ -89,6 +89,9 @@ func cloudProcessingError(e error) string {
 	if e == nil {
 		return ""
 	}
+	if errors.Is(e, errProduct3DGLB) {
+		return errProduct3DGLB.Error()
+	}
 	switch e.Error() {
 	case "invalid_image", "invalid_pdf", "file_size_mismatch", "unsupported_file", "file_too_large", "storage_quota_exceeded", "disk_space_insufficient", "file_upload_conflict", "video_probe_failed", "unsupported_video_codec", "video_limit_exceeded", "video_processing_failed", "video_processing_timeout", "video_conversion_unavailable", "checksum_mismatch", "file_backup_pinned", "oss_permission_denied", "oss_unavailable", "not_found", "media_not_ready", "watermark_not_ready":
 		return e.Error()
@@ -141,6 +144,16 @@ func (a *App) processCloudUpload(ctx context.Context, s *FileUploadSession) erro
 		return e
 	}
 	defer os.Remove(p)
+	if s.BusinessType == product3DModel {
+		data, err := os.ReadFile(p)
+		if err != nil {
+			return err
+		}
+		if err = validateProductGLB(data); err != nil {
+			return err
+		}
+		return a.commitOriginalCloudUpload(*s, sha, 0)
+	}
 	if s.BusinessType == "video" {
 		return a.processCloudVideo(ctx, *s, p, sha)
 	}
@@ -236,6 +249,10 @@ func (a *App) processCloudUpload(ctx context.Context, s *FileUploadSession) erro
 			return errors.New("invalid_image")
 		}
 		if (s.MimeType == "image/png" && format != "png") || (s.MimeType == "image/jpeg" && format != "jpeg") || (s.MimeType == "image/webp" && format != "webp") {
+			return errors.New("invalid_image")
+		}
+		if s.BusinessType == product3DPhoto && !product3DLegacyEnabled() &&
+			(format == "webp" || cfg.Width < 20 || cfg.Height < 20 || cfg.Width > 6000 || cfg.Height > 6000) {
 			return errors.New("invalid_image")
 		}
 		f, e = os.Open(p)

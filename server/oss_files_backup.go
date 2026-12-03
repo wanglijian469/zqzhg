@@ -306,7 +306,7 @@ func readCloudBackupManifest(ctx context.Context, c *oss.Client, key []byte, id 
 	if e = backupCrypt(io.LimitReader(r.Body, 32<<20), &b, key, false); e != nil {
 		return m, e
 	}
-	if json.Unmarshal(b.Bytes(), &m) != nil || m.Format != 2 || m.Schema < 1 || m.Schema > 40 || len(m.Counts) == 0 || m.SnapshotID != id || m.SQLKey != "snapshots/"+id+"/database.sql.zqenc" {
+	if json.Unmarshal(b.Bytes(), &m) != nil || m.Format != 2 || m.Schema < 1 || m.Schema > latestSchemaVersion() || len(m.Counts) == 0 || m.SnapshotID != id || m.SQLKey != "snapshots/"+id+"/database.sql.zqenc" {
 		return m, errors.New("invalid_backup_manifest")
 	}
 	seen := map[string]bool{}
@@ -408,7 +408,16 @@ func (a *App) restoreCloudBackup(ctx context.Context, c *oss.Client, key []byte,
 	for _, item := range m.Objects {
 		profile := private
 		key := fmt.Sprintf("restores/%s/%s", m.SnapshotID, randomToken())
-		if item.Public {
+		var cacheControl *string
+		vendor, product3DDelivery := product3DDeliveryKey(item.Object.Key)
+		if product3DDelivery {
+			if item.Public || item.Unregistered {
+				return errors.New("restore_invalid_product_3d_delivery")
+			}
+			profile = public
+			key = fmt.Sprintf("companies/%s/3d-delivery/restored/%s%s", vendor, randomToken(), filepath.Ext(item.Object.Key))
+			cacheControl = oss.Ptr("no-store")
+		} else if item.Public {
 			profile = public
 			key = "platform/published/restored-" + randomToken()
 		}
@@ -417,7 +426,10 @@ func (a *App) restoreCloudBackup(ctx context.Context, c *oss.Client, key []byte,
 		if mimeType == "" {
 			mimeType = "application/octet-stream"
 		}
-		if _, e = c.CopyObject(ctx, &oss.CopyObjectRequest{Bucket: oss.Ptr(profile.Bucket), Key: oss.Ptr(key), SourceBucket: oss.Ptr(operatorBackupBucket), SourceKey: oss.Ptr(item.BackupKey), ForbidOverwrite: oss.Ptr("true"), MetadataDirective: oss.Ptr("REPLACE"), ContentType: oss.Ptr(mimeType)}); e != nil {
+		if product3DDelivery && filepath.Ext(item.Object.Key) == ".glb" {
+			mimeType = "model/gltf-binary"
+		}
+		if _, e = c.CopyObject(ctx, &oss.CopyObjectRequest{Bucket: oss.Ptr(profile.Bucket), Key: oss.Ptr(key), SourceBucket: oss.Ptr(operatorBackupBucket), SourceKey: oss.Ptr(item.BackupKey), ForbidOverwrite: oss.Ptr("true"), MetadataDirective: oss.Ptr("REPLACE"), ContentType: oss.Ptr(mimeType), CacheControl: cacheControl}); e != nil {
 			return errors.New("restore_object_copy_failed")
 		}
 		if e = verifyObject(ctx, target, key, item.Object.SHA256, item.Object.Size); e != nil {

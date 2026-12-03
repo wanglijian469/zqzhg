@@ -35,6 +35,8 @@ func cloudFail(c *gin.Context, e error) {
 	code := e.Error()
 	status := 400
 	switch code {
+	case "forbidden":
+		status = 403
 	case "record not found", "not_found":
 		code = "not_found"
 		status = 404
@@ -50,6 +52,9 @@ func cloudFail(c *gin.Context, e error) {
 	fail(c, status, code)
 }
 func (a *App) cloudUploadOwner(c *gin.Context, req cloudUploadRequest) (uint64, uint64, error) {
+	if product3DKind(req.Kind) {
+		return a.product3DUploadOwner(c, req)
+	}
 	who := actor(c)
 	owner := who.ID
 	vendor := a.enterpriseID(owner)
@@ -108,6 +113,14 @@ func (a *App) validateCloudUpload(req *cloudUploadRequest) (string, error) {
 	max := int64(a.uploadConfig().ImageMiB) << 20
 	mimeType := ""
 	switch req.Kind {
+	case product3DModel:
+		max = product3DMaxGLB
+		if ext == ".glb" {
+			mimeType = "model/gltf-binary"
+		}
+	case product3DPhoto, product3DCover:
+		max = min(max, 10<<20)
+		mimeType = product3DImageMime(ext)
 	case "image", "technical":
 		switch ext {
 		case ".jpg", ".jpeg":
@@ -162,6 +175,9 @@ func (a *App) validateCloudUpload(req *cloudUploadRequest) (string, error) {
 }
 func (a *App) createCloudUpload(c *gin.Context, req cloudUploadRequest) (FileUploadSession, error) {
 	var s FileUploadSession
+	if product3DKind(req.Kind) != requestProduct3DUpload(c) {
+		return s, errors.New("unsupported_file")
+	}
 	if env("OSS_UPLOADS_ENABLED", "true") != "true" {
 		return s, errors.New("oss_writes_disabled")
 	}
@@ -173,6 +189,11 @@ func (a *App) createCloudUpload(c *gin.Context, req cloudUploadRequest) (FileUpl
 	if e != nil {
 		return s, e
 	}
+	return a.reserveCloudUpload(req, owner, vendor, actor(c).ID, ext)
+}
+
+func (a *App) reserveCloudUpload(req cloudUploadRequest, owner, vendor, actorID uint64, ext string) (FileUploadSession, error) {
+	var s FileUploadSession
 	p, e := a.cloudProfile("private")
 	if e != nil {
 		return s, errors.New("oss_configuration_required")
@@ -213,11 +234,14 @@ func (a *App) createCloudUpload(c *gin.Context, req cloudUploadRequest) (FileUpl
 		if req.Kind == "ai_original" && vendor > 0 {
 			key = fmt.Sprintf("companies/%d/ai-import/%s%s", vendor, randomToken(), ext)
 		}
+		if product3DKind(req.Kind) {
+			key = fmt.Sprintf("companies/%d/product-3d/%d/%s%s", vendor, req.BusinessID, randomToken(), ext)
+		}
 		mode := "single"
 		if req.Size >= 32<<20 {
 			mode = "multipart"
 		}
-		s = FileUploadSession{ID: id, OwnerID: owner, ActorID: actor(c).ID, EnterpriseID: vendor, BusinessID: req.BusinessID, BusinessType: req.Kind, BusinessScope: req.BusinessKind, Purpose: req.Purpose, OriginalFilename: req.Filename, MimeType: req.MimeType, ExpectedBytes: req.Size, StoreID: p.ID, ObjectKey: key, IdempotencyKey: req.IdempotencyKey, Fingerprint: fingerprint, UploadMode: mode, UploadState: "uploading", ExpiresAt: now.Add(2 * time.Hour), SignatureExpiresAt: now, CreatedAt: now, UpdatedAt: now}
+		s = FileUploadSession{ID: id, OwnerID: owner, ActorID: actorID, EnterpriseID: vendor, BusinessID: req.BusinessID, BusinessType: req.Kind, BusinessScope: req.BusinessKind, Purpose: req.Purpose, OriginalFilename: req.Filename, MimeType: req.MimeType, ExpectedBytes: req.Size, StoreID: p.ID, ObjectKey: key, IdempotencyKey: req.IdempotencyKey, Fingerprint: fingerprint, UploadMode: mode, UploadState: "uploading", ExpiresAt: now.Add(2 * time.Hour), SignatureExpiresAt: now, CreatedAt: now, UpdatedAt: now}
 		if e = tx.Create(&s).Error; e != nil {
 			return e
 		}
@@ -231,7 +255,9 @@ func (a *App) ownedUpload(c *gin.Context) (FileUploadSession, error) {
 	if e != nil {
 		return s, errors.New("not_found")
 	}
-	if actor(c).Role == "merchant" && s.OwnerID != actor(c).ID {
+	if product3DKind(s.BusinessType) != requestProduct3DUpload(c) ||
+		(actor(c).Role == "merchant" && s.OwnerID != actor(c).ID) ||
+		(product3DKind(s.BusinessType) && s.ActorID != actor(c).ID) {
 		return s, errors.New("not_found")
 	}
 	return s, nil
@@ -476,104 +502,108 @@ func (a *App) bindCloudUpload(tx *gorm.DB, c *gin.Context, mediaID uint64) error
 	}
 	return nil
 }
+func (a *App) cloudUploadRoutes(r *gin.RouterGroup) {
+	r.POST("/uploads", func(c *gin.Context) {
+		if !a.cloudDirectEnabled() {
+			cloudFail(c, errors.New("oss_unverified"))
+			return
+		}
+		var req cloudUploadRequest
+		if c.ShouldBindJSON(&req) != nil {
+			fail(c, 400, "invalid_request")
+			return
+		}
+		s, e := a.createCloudUpload(c, req)
+		if e != nil {
+			cloudFail(c, e)
+			return
+		}
+		v, e := a.uploadAuthorization(c.Request.Context(), &s)
+		if e != nil {
+			cloudFail(c, e)
+			return
+		}
+		c.Header("Cache-Control", "no-store")
+		c.JSON(201, v)
+	})
+	r.GET("/uploads/:id", func(c *gin.Context) {
+		s, e := a.ownedUpload(c)
+		if e != nil {
+			cloudFail(c, e)
+			return
+		}
+		c.Header("Cache-Control", "no-store")
+		a.cloudUploadProgressView(&s)
+		c.JSON(200, gin.H{"session": s})
+	})
+	r.POST("/uploads/:id/authorization", func(c *gin.Context) {
+		s, e := a.ownedUpload(c)
+		if e != nil {
+			cloudFail(c, e)
+			return
+		}
+		if !a.cloudDirectEnabled() {
+			cloudFail(c, errors.New("oss_unverified"))
+			return
+		}
+		v, e := a.uploadAuthorization(c.Request.Context(), &s)
+		if e != nil {
+			cloudFail(c, e)
+			return
+		}
+		c.Header("Cache-Control", "no-store")
+		c.JSON(200, v)
+	})
+	r.POST("/uploads/:id/parts", a.cloudPartAuthorization)
+	r.POST("/uploads/:id/complete", a.completeCloudUpload)
+	r.POST("/uploads/:id/cancel", func(c *gin.Context) {
+		s, e := a.ownedUpload(c)
+		if e != nil {
+			cloudFail(c, e)
+			return
+		}
+		if s.MediaID > 0 {
+			cloudFail(c, errors.New("file_upload_completed"))
+			return
+		}
+		if s.UploadState == "validating" && s.LeaseUntil != nil && s.LeaseUntil.After(time.Now()) {
+			cloudFail(c, errors.New("job_busy"))
+			return
+		}
+		result := a.DB.Model(&FileUploadSession{}).Where("id=? AND media_id=0 AND (lease_until IS NULL OR lease_until<=?)", s.ID, time.Now().UTC()).Updates(map[string]any{"upload_state": "cancelled", "updated_at": time.Now().UTC()})
+		if result.Error != nil || result.RowsAffected != 1 {
+			cloudFail(c, errors.New("job_busy"))
+			return
+		}
+		c.JSON(202, gin.H{"state": "cancelled", "reclaim_pending": true})
+	})
+	r.POST("/uploads/:id/retry", func(c *gin.Context) {
+		s, e := a.ownedUpload(c)
+		if e != nil {
+			cloudFail(c, e)
+			return
+		}
+		if s.UploadState != "failed" {
+			cloudFail(c, errors.New("file_upload_conflict"))
+			return
+		}
+		if !s.ExpiresAt.After(time.Now()) && s.MediaID == 0 {
+			cloudFail(c, errors.New("file_upload_cancelled"))
+			return
+		}
+		if e = a.DB.Model(&s).Where("upload_state='failed'").Updates(map[string]any{"upload_state": "validating", "error": "", "lease_token": "", "lease_until": nil}).Error; e != nil {
+			cloudFail(c, e)
+			return
+		}
+		c.JSON(202, gin.H{"id": s.ID})
+	})
+}
+
 func (a *App) cloudFileRoutes(admin, merchant *gin.RouterGroup) {
 	a.cloudJobRoutes(admin, merchant)
 	for _, group := range []*gin.RouterGroup{merchant, admin.Group("/storage")} {
 		r := group.Group("/files")
-		r.POST("/uploads", func(c *gin.Context) {
-			if !a.cloudDirectEnabled() {
-				cloudFail(c, errors.New("oss_unverified"))
-				return
-			}
-			var req cloudUploadRequest
-			if c.ShouldBindJSON(&req) != nil {
-				fail(c, 400, "invalid_request")
-				return
-			}
-			s, e := a.createCloudUpload(c, req)
-			if e != nil {
-				cloudFail(c, e)
-				return
-			}
-			v, e := a.uploadAuthorization(c.Request.Context(), &s)
-			if e != nil {
-				cloudFail(c, e)
-				return
-			}
-			c.Header("Cache-Control", "no-store")
-			c.JSON(201, v)
-		})
-		r.GET("/uploads/:id", func(c *gin.Context) {
-			s, e := a.ownedUpload(c)
-			if e != nil {
-				cloudFail(c, e)
-				return
-			}
-			c.Header("Cache-Control", "no-store")
-			a.cloudUploadProgressView(&s)
-			c.JSON(200, gin.H{"session": s})
-		})
-		r.POST("/uploads/:id/authorization", func(c *gin.Context) {
-			s, e := a.ownedUpload(c)
-			if e != nil {
-				cloudFail(c, e)
-				return
-			}
-			if !a.cloudDirectEnabled() {
-				cloudFail(c, errors.New("oss_unverified"))
-				return
-			}
-			v, e := a.uploadAuthorization(c.Request.Context(), &s)
-			if e != nil {
-				cloudFail(c, e)
-				return
-			}
-			c.Header("Cache-Control", "no-store")
-			c.JSON(200, v)
-		})
-		r.POST("/uploads/:id/parts", a.cloudPartAuthorization)
-		r.POST("/uploads/:id/complete", a.completeCloudUpload)
-		r.POST("/uploads/:id/cancel", func(c *gin.Context) {
-			s, e := a.ownedUpload(c)
-			if e != nil {
-				cloudFail(c, e)
-				return
-			}
-			if s.MediaID > 0 {
-				cloudFail(c, errors.New("file_upload_completed"))
-				return
-			}
-			if s.UploadState == "validating" && s.LeaseUntil != nil && s.LeaseUntil.After(time.Now()) {
-				cloudFail(c, errors.New("job_busy"))
-				return
-			}
-			result := a.DB.Model(&FileUploadSession{}).Where("id=? AND media_id=0 AND (lease_until IS NULL OR lease_until<=?)", s.ID, time.Now().UTC()).Updates(map[string]any{"upload_state": "cancelled", "updated_at": time.Now().UTC()})
-			if result.Error != nil || result.RowsAffected != 1 {
-				cloudFail(c, errors.New("job_busy"))
-				return
-			}
-			c.JSON(202, gin.H{"state": "cancelled", "reclaim_pending": true})
-		})
-		r.POST("/uploads/:id/retry", func(c *gin.Context) {
-			s, e := a.ownedUpload(c)
-			if e != nil {
-				cloudFail(c, e)
-				return
-			}
-			if s.UploadState != "failed" {
-				cloudFail(c, errors.New("file_upload_conflict"))
-				return
-			}
-			if !s.ExpiresAt.After(time.Now()) && s.MediaID == 0 {
-				cloudFail(c, errors.New("file_upload_cancelled"))
-				return
-			}
-			if e = a.DB.Model(&s).Where("upload_state='failed'").Updates(map[string]any{"upload_state": "validating", "error": "", "lease_token": "", "lease_until": nil}).Error; e != nil {
-				cloudFail(c, e)
-				return
-			}
-			c.JSON(202, gin.H{"id": s.ID})
-		})
+		a.cloudUploadRoutes(r)
 		r.GET("", a.listCloudFiles)
 		r.GET("/:id", a.cloudFileDetail)
 		r.GET("/:id/access", a.cloudFileAccess)
@@ -609,7 +639,7 @@ func (a *App) ownedCloudMedia(c *gin.Context) (Media, error) {
 func (a *App) listCloudFiles(c *gin.Context) {
 	p, n := page(c)
 	query := a.DB.Model(&EnterpriseFile{})
-	query = query.Where("file_status<>'deleted'")
+	query = query.Where("file_status<>'deleted' AND business_type NOT IN ?", []string{product3DPhoto, product3DModel, product3DCover})
 	if actor(c).Role == "merchant" {
 		query = query.Where("owner_id=?", actor(c).ID)
 	} else if id := uintQuery(c, "enterprise_id"); id > 0 {

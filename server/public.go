@@ -51,6 +51,7 @@ func (a *App) publicViews(q *gorm.DB) ([]View, error) {
 		content.VendorOwnerKey = nil
 		content.Epoch = 0
 		item := view(content, rev)
+		item.Data.Display3D = nil
 		if content.Kind == "product" && item.Data.ProductDetails != nil {
 			item.Data = standardAIProductPayload(item.Data)
 		}
@@ -230,6 +231,10 @@ func (a *App) publicProducts(c *gin.Context) {
 		return
 	}
 	q := a.filterProducts(c, base)
+	if c.Query("has_3d") == "1" {
+		c.Header("Cache-Control", "no-store")
+		q = a.publicProduct3DQuery(q)
+	}
 	var total int64
 	if e := q.Count(&total).Error; e != nil {
 		dbFail(c, e)

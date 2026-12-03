@@ -15,11 +15,14 @@ import (
 )
 
 // This decision is committed with platform approval, before any public object is written.
-func (a *App) queueFilePublication(tx *gorm.DB, kind string, id, revision, epoch, owner, vendor uint64, ids []uint64) (bool, error) {
+func (a *App) queueFilePublication(tx *gorm.DB, kind string, id, revision, epoch, owner, vendor uint64, ids []uint64, revision3D ...bool) (bool, error) {
+	needed := len(revision3D) > 0 && revision3D[0]
 	if !cloudFilesEnabled() {
+		if needed {
+			return false, errors.New("oss_public_unverified")
+		}
 		return false, nil
 	}
-	needed := false
 	for _, mid := range ids {
 		var m Media
 		if tx.First(&m, mid).Error != nil {
@@ -176,6 +179,10 @@ func (a *App) executeFilePublication(ctx context.Context, j FileStorageJob) erro
 			return e
 		}
 		if j.ResourceKind == "content" {
+			var owner Account
+			if e := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Select("id").First(&owner, j.OwnerID).Error; e != nil {
+				return e
+			}
 			var c Content
 			if e := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&c, j.ResourceID).Error; e != nil {
 				return e
@@ -186,6 +193,9 @@ func (a *App) executeFilePublication(ctx context.Context, j FileStorageJob) erro
 			var r Revision
 			if tx.First(&r, j.RevisionID).Error != nil || r.Status != "approved" {
 				return errFilePublicationStale
+			}
+			if e := a.publishProduct3DRevision(ctx, tx, c, r); e != nil {
+				return e
 			}
 			return tx.Model(&c).Updates(map[string]any{"published_revision_id": j.RevisionID, "visible": true, "epoch": c.Epoch + 1}).Error
 		}

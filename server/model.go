@@ -1,6 +1,9 @@
 package main
 
-import "time"
+import (
+	"encoding/json"
+	"time"
+)
 
 type Account struct {
 	ID              uint64     `json:"id"`
@@ -81,6 +84,7 @@ type Content struct {
 	UpdatedAt           time.Time `json:"updated_at"`
 }
 type Payload struct {
+	Display3D               json.RawMessage `json:"display_3d,omitempty"`
 	ReferencePrice          *ReferencePrice `json:"reference_price,omitempty"`
 	ProductDetails          *ProductDetails `json:"product_details,omitempty"`
 	PrimaryCategoryID       uint64          `json:"primary_category_id"`

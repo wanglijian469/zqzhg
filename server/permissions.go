@@ -27,6 +27,10 @@ var permissionCatalog = []Permission{
 	{"vendor.read", "查看厂商", "View manufacturers"}, {"vendor.write", "编辑厂商", "Edit manufacturers"}, {"vendor.review", "审核厂商", "Review manufacturers"}, {"vendor.offline", "下架厂商", "Unpublish manufacturers"},
 	{"product.read", "查看产品", "View products"}, {"product.write", "编辑产品", "Edit products"}, {"product.review", "审核产品", "Review products"}, {"product.offline", "下架产品", "Unpublish products"},
 	{"product_consultation.read", "查看产品咨询留言", "View product consultations"},
+	{"product_3d.read", "查看产品 3D 订单", "View product 3D orders"},
+	{"product_3d.operate", "制作产品 3D 模型", "Produce product 3D models"},
+	{"product_3d.finance", "管理 3D 收款、成本和套餐", "Manage product 3D finances and packages"},
+	{"product_3d.publish", "发布或下架产品 3D 模型", "Publish or unpublish product 3D models"},
 	{"resource.read", "查看视频和图册", "View media resources"}, {"resource.write", "编辑视频和图册", "Edit media resources"}, {"resource.review", "审核视频和图册", "Review media resources"}, {"resource.offline", "下架视频和图册", "Unpublish media resources"},
 	{"taxonomy.manage", "管理分类与地区", "Manage categories and regions"}, {"home.manage", "管理首页展示", "Manage homepage"}, {"analytics.read", "查看访问分析", "View analytics"}, {"analytics.export", "导出访问分析", "Export analytics"}, {"audit.read", "查看操作日志", "View audit logs"}, {"system.read", "查看系统状态", "View system status"},
 }
@@ -58,6 +62,9 @@ func normalizePermissions(values []string) ([]string, error) {
 		set[key] = true
 		if strings.HasPrefix(key, "procurement.") {
 			set["procurement.read"] = true
+		}
+		if strings.HasPrefix(key, "product_3d.") {
+			set["product_3d.read"] = true
 		}
 		parts := strings.Split(key, ".")
 		if len(parts) == 2 && (parts[1] == "write" || parts[1] == "review" || parts[1] == "offline") {
@@ -156,6 +163,18 @@ func (a *App) platformPolicy() gin.HandlerFunc {
 func (a *App) permissionForRequest(c *gin.Context) string {
 	path := strings.TrimPrefix(c.Request.URL.Path, "/api/v1/admin/")
 	method := c.Request.Method
+	if strings.HasPrefix(path, "product-3d/") {
+		switch {
+		case strings.HasPrefix(path,"product-3d/revisions/"):
+			return "product.review"
+		case strings.HasPrefix(path, "product-3d/packages"):
+			return "product_3d.finance"
+		case strings.HasPrefix(path, "product-3d/uploads"), strings.Contains(c.FullPath(), "/uploaded/"), strings.Contains(c.FullPath(), "/photos/"):
+			return "product_3d.operate"
+		default:
+			return "product_3d.read"
+		}
+	}
 	if strings.HasPrefix(path, "procurement/") {
 		switch {
 		case strings.HasSuffix(path, "/quotes"):
@@ -265,6 +284,9 @@ func (a *App) permissionForRequest(c *gin.Context) string {
 	return ""
 }
 func (a *App) canReadPrivateMedia(account Account, m Media) bool {
+	if product3DPrivateMedia(m) {
+		return false
+	}
 	if account.ID == m.OwnerID && a.hasPermission(account, "taxonomy.manage") {
 		return true
 	}

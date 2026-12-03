@@ -79,6 +79,9 @@ func (a *App) submitOwnedDraft(tx *gorm.DB, who Account, contentID, revisionID u
 	if e = a.validatePayload(tx, Account{ID: content.OwnerID}, content.Kind, &publicationData, publicationData); e != nil {
 		return e
 	}
+	if e = validateProductRevision3D(tx, content, publicationData); e != nil {
+		return e
+	}
 	if content.Kind == "product" && len(publicationData.MediaIDs) == 0 {
 		return fieldFailure("invalid_request", "media_ids", "required")
 	}
@@ -111,6 +114,13 @@ func (a *App) saveOwnedDraft(tx *gorm.DB, target *Content, who Account, contentI
 	var previousTaxonomy Payload
 	if e = json.Unmarshal([]byte(old.Payload), &previousTaxonomy); e != nil {
 		return e
+	}
+	if platformAccount(who) && len(p.Display3D) > 0 {
+		proposed, provided, err := productRevision3D(*p)
+		previous, existed, oldErr := productRevision3D(previousTaxonomy)
+		if err != nil || oldErr != nil || proposed != previous || provided != existed {
+			return serviceFailure{"forbidden", 403}
+		}
 	}
 	oldView := []View{view(content, old)}
 	// Use the transaction to avoid a pool read outside the locked content.

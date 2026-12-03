@@ -151,7 +151,7 @@ func (a *App) validatePayloadMode(tx *gorm.DB, who Account, kind string, p *Payl
 	}
 	for _, mid := range payloadMedia(*p) {
 		var m Media
-		if tx.First(&m, mid).Error != nil || m.OwnerID != who.ID {
+		if tx.First(&m, mid).Error != nil || m.OwnerID != who.ID || product3DPrivateMedia(m) {
 			return fmt.Errorf("invalid_media")
 		}
 		var meta MediaMetadata
@@ -162,6 +162,20 @@ func (a *App) validatePayloadMode(tx *gorm.DB, who Account, kind string, p *Payl
 	return nil
 }
 func makeDraft(tx *gorm.DB, content *Content, p Payload) error {
+	if content.Kind == "product" && len(p.Display3D) == 0 && content.DraftRevisionID != 0 {
+		var previous Revision
+		if e := tx.Select("id,payload").First(&previous, content.DraftRevisionID).Error; e != nil {
+			return e
+		}
+		var data Payload
+		if e := json.Unmarshal([]byte(previous.Payload), &data); e != nil {
+			return e
+		}
+		p.Display3D = data.Display3D
+	}
+	if e := validateProductRevision3D(tx, *content, p); e != nil {
+		return e
+	}
 	if e := checkVendorName(tx, *content, p.Name); e != nil {
 		return e
 	}
@@ -408,7 +422,11 @@ func (a *App) review(c *gin.Context) {
 			if content.Kind == "vendor" {
 				vendor = content.ID
 			}
-			queued, err := a.queueFilePublication(tx, "content", content.ID, rev.ID, content.Epoch, content.OwnerID, vendor, payloadMedia(p))
+			display, _, parseErr := productRevision3D(p)
+			if parseErr != nil {
+				return parseErr
+			}
+			queued, err := a.queueFilePublication(tx, "content", content.ID, rev.ID, content.Epoch, content.OwnerID, vendor, payloadMedia(p), display.ModelID > 0)
 			if err != nil {
 				return err
 			}
